@@ -12,8 +12,9 @@
  *                            shortcut, which the paks bind to MENU+L2. That
  *                            way minarch writes the game's save data and a
  *                            save state, and exits normally.
- *   In both shortcut modes, pressing SELECT and START together resets the
- *   game: it presses MENU+Y, which the paks bind to minarch's "Reset Game".
+ *   In both shortcut modes, holding SELECT and START together for HOLD_MS
+ *   resets the game: it presses MENU+Y, which the paks bind to minarch's
+ *   "Reset Game".
  *
  *   menuquit shortcut-nomenu <pid>
  *                            as "shortcut", and also stops a MENU tap from
@@ -233,7 +234,8 @@ int cmain(long *sp) {
 
 	int fd = (int)sys3(SYS_open, (long)"/dev/input/event0", O_RDWR | O_NONBLOCK, 0);
 	int held = 0, quit = 0;
-	int select_down = 0, start_down = 0, reset_sent = 0;
+	int select_down = 0, start_down = 0, chord = 0, reset_sent = 0;
+	u32 chord_since = 0;
 	u32 held_since = 0;
 
 	while (alive(pid)) {
@@ -251,11 +253,14 @@ int cmain(long *sp) {
 							select_down = ev[i].value;
 						else
 							start_down = ev[i].value;
-						if (!select_down || !start_down)
-							reset_sent = 0; /* once per chord */
-						else if (!reset_sent) {
-							reset_sent = 1;
-							press_reset(fd);
+						if (select_down && start_down) {
+							if (!chord) {
+								chord = 1;
+								chord_since = now_ms();
+							}
+						} else {
+							chord = 0;
+							reset_sent = 0; /* once per hold */
 						}
 					}
 					/* Another button with MENU down is a combo (brightness,
@@ -280,6 +285,11 @@ int cmain(long *sp) {
 			}
 		} else {
 			sleep_ms(POLL_MS);
+		}
+
+		if (chord && !reset_sent && fd >= 0 && now_ms() - chord_since >= HOLD_MS) {
+			reset_sent = 1;
+			press_reset(fd);
 		}
 
 		if (held && now_ms() - held_since >= HOLD_MS) {
