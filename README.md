@@ -86,6 +86,9 @@ menu back (save states, options), create an empty file named
 
 MENU combos (MENU + volume for brightness, other shortcuts) cancel the hold.
 
+Pressing **SELECT and START together resets the game**: `menuquit` presses
+MENU+Y, bound to minarch's Reset Game shortcut.
+
 Pressing MENU+L2 yourself does the same thing.
 
 ### Install

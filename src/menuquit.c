@@ -12,6 +12,9 @@
  *                            shortcut, which the paks bind to MENU+L2. That
  *                            way minarch writes the game's save data and a
  *                            save state, and exits normally.
+ *   In both shortcut modes, pressing SELECT and START together resets the
+ *   game: it presses MENU+Y, which the paks bind to minarch's "Reset Game".
+ *
  *   menuquit shortcut-nomenu <pid>
  *                            as "shortcut", and also stops a MENU tap from
  *                            opening minarch's in-game menu: on every MENU
@@ -46,6 +49,9 @@
 #define KEY_ESC 1 /* the Mini's MENU button */
 #define KEY_TAB 15 /* the Mini's L2 button */
 #define KEY_BACKSPACE 14 /* the Mini's R2 button */
+#define KEY_ENTER 28 /* the Mini's START button */
+#define KEY_LEFTALT 56 /* the Mini's Y button */
+#define KEY_RIGHTCTRL 97 /* the Mini's SELECT button */
 
 #define SIGKILL 9
 #define SIGTERM 15
@@ -124,6 +130,18 @@ static void tap_menu_blocker(int fd) {
 		{ 0, 0, EV_SYN, SYN_REPORT, 0 },
 	};
 	sys3(SYS_write, fd, (long)ev, sizeof ev);
+}
+
+/* SELECT+START: press MENU+Y (minarch's "Reset Game" shortcut). MENU first,
+ * so minarch sees Y while MENU is down; held for a few frames each way. */
+static void press_reset(int fd) {
+	send_key(fd, KEY_ESC, 1);
+	sleep_ms(40);
+	send_key(fd, KEY_LEFTALT, 1);
+	sleep_ms(80);
+	send_key(fd, KEY_LEFTALT, 0);
+	sleep_ms(40);
+	send_key(fd, KEY_ESC, 0);
 }
 
 /* minarch reads buttons once per frame; hold L2 for a few frames so it
@@ -215,6 +233,7 @@ int cmain(long *sp) {
 
 	int fd = (int)sys3(SYS_open, (long)"/dev/input/event0", O_RDWR | O_NONBLOCK, 0);
 	int held = 0, quit = 0;
+	int select_down = 0, start_down = 0, reset_sent = 0;
 	u32 held_since = 0;
 
 	while (alive(pid)) {
@@ -226,13 +245,26 @@ int cmain(long *sp) {
 				for (long i = 0; n > 0 && i < n / (long)sizeof ev[0]; i++) {
 					if (ev[i].type != EV_KEY)
 						continue;
+					if (shortcut && ev[i].value != 2 &&
+					    (ev[i].code == KEY_RIGHTCTRL || ev[i].code == KEY_ENTER)) {
+						if (ev[i].code == KEY_RIGHTCTRL)
+							select_down = ev[i].value;
+						else
+							start_down = ev[i].value;
+						if (!select_down || !start_down)
+							reset_sent = 0; /* once per chord */
+						else if (!reset_sent) {
+							reset_sent = 1;
+							press_reset(fd);
+						}
+					}
 					/* Another button with MENU down is a combo (brightness,
 					 * minarch shortcuts), not a hold: cancel. */
 					if (ev[i].code != KEY_ESC) {
-						/* L2/R2 are the buttons this program presses
+						/* L2/R2/Y are buttons this program presses
 						 * itself, so they don't count. */
 						if (ev[i].value == 1 && ev[i].code != KEY_TAB &&
-						    ev[i].code != KEY_BACKSPACE)
+						    ev[i].code != KEY_BACKSPACE && ev[i].code != KEY_LEFTALT)
 							held = 0;
 						continue;
 					}
