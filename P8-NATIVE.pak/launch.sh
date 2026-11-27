@@ -120,12 +120,10 @@ export HOME="$HOME_DIR"
 "$BIN_DIR/pico8_dyn" -preblit_scale 3 -run "$ROM" &
 P8_PID=$!
 "$PAK_DIR/bin/p8exit" "$P8_PID" &
-EXIT_PID=$!
 wait "$P8_PID"
 echo "p8-native: pico8_dyn exited with $?"
-# p8exit exits by itself once PICO-8 is gone; if MENU closed PICO-8 it first
-# waits for MENU to be let go, so MinUI's menu doesn't see it as a press.
-wait "$EXIT_PID"
+# Don't wait for p8exit: it exits by itself once PICO-8 is gone, and after a
+# MENU quit it keeps the buttons from MinUI's menu until MENU is let go.
 
 # --- restore -----------------------------------------------------------------
 
