@@ -1,0 +1,8 @@
+# tag core   (MinUI's stock Miyoo Mini emulator paks, from skeleton/SYSTEM/miyoomini/paks/Emus)
+FC fceumm
+GB gambatte
+GBA gpsp
+GBC gambatte
+MD picodrive
+PS pcsx_rearmed
+SFC snes9x2005_plus

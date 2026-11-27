@@ -16,10 +16,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang lld zip file
       - name: Build
         run: sh build.sh
-      - name: Check p8exit
+      - name: Check menuquit
         run: |
-          file P8-NATIVE.pak/bin/p8exit | tee /dev/stderr | grep -q "ARM, EABI5.*statically linked"
+          file build/menuquit | tee /dev/stderr | grep -q "ARM, EABI5.*statically linked"
       - uses: actions/upload-artifact@v4
         with:
-          name: P8-NATIVE-miyoomini
-          path: dist/P8-NATIVE-miyoomini.zip
+          name: minui-addons-miyoomini
+          path: dist/*.zip

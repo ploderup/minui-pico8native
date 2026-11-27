@@ -1,4 +1,12 @@
-# P8-NATIVE for MinUI (Miyoo Mini Plus)
+# MinUI add-ons for the Miyoo Mini Plus
+
+Two add-ons for stock [MinUI](https://github.com/shauninman/MinUI):
+
+- **P8-NATIVE**: native PICO-8.
+- **MenuQuit**: hold MENU for a second to quit any of MinUI's own emulators
+  (GB, GBC, GBA, NES, SNES, Genesis, PlayStation) back to the menu.
+
+## P8-NATIVE
 
 Run PICO-8 carts in the official PICO-8, rather than an emulator, from stock
 [MinUI](https://github.com/shauninman/MinUI) on the Miyoo Mini Plus.
@@ -8,7 +16,7 @@ plays carts with fake-08, which is an emulator and doesn't run every cart.
 This pak uses the Raspberry Pi build of PICO-8, which runs on the Mini through
 the Miyoo-specific SDL2 library that Onion OS uses for its own native PICO-8.
 
-## Install
+### Install
 
 1. Unzip `P8-NATIVE-miyoomini.zip` and copy its `Emus`, `Roms` and `Bios`
    folders to the root of your MinUI SD card, merging with what's there.
@@ -21,7 +29,7 @@ the Miyoo-specific SDL2 library that Onion OS uses for its own native PICO-8.
 
 The PICO-8 files aren't included because they're Lexaloffle's to sell.
 
-## Playing
+### Playing
 
 | Mini button | PICO-8 |
 |---|---|
@@ -38,7 +46,7 @@ Logs are written to `/.userdata/miyoomini/logs/P8-NATIVE.txt`.
 Because PICO-8 runs as its own program, MinUI's in-game menu, save states,
 sleep and quicksave/auto-resume aren't available in it.
 
-## How it works
+### How it works
 
 `launch.sh`:
 
@@ -50,13 +58,52 @@ sleep and quicksave/auto-resume aren't available in it.
 - enforces the display settings in PICO-8's `config.txt` that the Miyoo SDL2
   driver needs (wrong ones give a black screen);
 - turns on MinUI's swap file and raises the CPU clock, as Onion does;
-- runs `pico8_dyn` with the bundled libraries, plus `p8exit`, a small watcher
-  that ends PICO-8 when MENU is held.
+- runs `pico8_dyn` with the bundled libraries, plus `menuquit kill`, a small
+  watcher that ends PICO-8 when MENU is held.
+
+## MenuQuit
+
+MinUI's emulator frontend (minarch) has a **Save & Quit** shortcut, unbound
+by default, which can only be a MENU+button combo. MenuQuit's paks are
+MinUI's stock emulator paks with two changes:
+
+- `default.cfg` binds Save & Quit to MENU+L2;
+- `launch.sh` runs `menuquit shortcut` next to minarch. When MENU has been
+  held on its own for a second, it presses L2, so minarch writes the game's
+  save data and a save state and exits the normal way.
+
+A quick MENU tap still opens minarch's in-game menu, and MENU combos (MENU +
+volume for brightness, other shortcuts) cancel the hold.
+
+Pressing MENU+L2 yourself does the same thing.
+
+### Install
+
+Unzip `MenuQuit-miyoomini.zip` and copy its `Emus` folder to the root of the
+card, merging with what's there. Paks in `/Emus/miyoomini/` take priority
+over MinUI's built-in ones in `/.system/`, so nothing in MinUI is changed;
+delete them to go back.
+
+If you've used "Save Changes" in a game's options before, that saved config
+takes priority over `default.cfg`: set **Options → Shortcuts → Save & Quit**
+to MENU+L2 there.
+
+Save & Quit saves a state in the in-game menu's current save slot,
+replacing what was there.
+
+## Both: getting back to the menu cleanly
+
+MinUI's menu opens its info screen on a quick MENU tap, and a held MENU
+still sends events as the menu starts. So once `menuquit` triggers, it takes
+the buttons for itself (EVIOCGRAB) until MENU is released (up to 5 s), then
+sends a MENU release to MinUI's keymon so it doesn't think MENU is still
+held.
 
 ## Building
 
-`./build.sh` compiles `p8exit` (freestanding, so it only needs `clang` and
-`ld.lld`, no ARM toolchain) and writes `dist/P8-NATIVE-miyoomini.zip`.
+`./build.sh` compiles `menuquit` (freestanding, so it only needs `clang` and
+`ld.lld`, no ARM toolchain) and writes `dist/P8-NATIVE-miyoomini.zip` and
+`dist/MenuQuit-miyoomini.zip`.
 GitHub Actions runs the same script on every push.
 
 ## Credits and licences
@@ -65,6 +112,7 @@ The libraries in `P8-NATIVE.pak/lib`, the bezel and digit images in
 `P8-NATIVE.pak/res`, the button map and the config values come from
 [Onion OS](https://github.com/OnionUI/Onion) (GPL-3.0), in particular its
 PICO-8 standalone package and the Miyoo SDL2 port it ships. See
-[THIRD-PARTY.md](THIRD-PARTY.md). This repository is GPL-3.0.
+[THIRD-PARTY.md](THIRD-PARTY.md). The emulator paks' `launch.sh` and `default.cfg` start from MinUI's own
+(`skeleton/SYSTEM/miyoomini/paks/Emus/`). This repository is GPL-3.0.
 
 PICO-8 is © Lexaloffle Games and is not included.

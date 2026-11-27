@@ -1,13 +1,19 @@
 /*
- * p8exit: quit native PICO-8 when MENU is held on the Miyoo Mini (Plus).
+ * menuquit: hold MENU to quit a game back to MinUI on the Miyoo Mini (Plus).
  *
- * MinUI's own key handling only runs inside its menu and minarch, so a
- * standalone program like pico8_dyn has no "leave the game" button. This
- * watches the device's button input and, when MENU has been held for
- * HOLD_MS, asks PICO-8 to close (SIGTERM), then forces it (SIGKILL) if it
- * has not gone within KILL_AFTER_MS.
+ * Watches the device's buttons while <pid> runs. When MENU has been held on
+ * its own for HOLD_MS, it quits the game in one of two ways:
  *
- * Usage: p8exit <pid>
+ *   menuquit kill <pid>      for standalone programs (native PICO-8): asks
+ *                            the program to close (SIGTERM), then forces it
+ *                            (SIGKILL) if it hasn't gone in KILL_AFTER_MS.
+ *   menuquit shortcut <pid>  for MinUI's minarch: presses L2 while MENU is
+ *                            down, triggering minarch's own "Save & Quit"
+ *                            shortcut, which the paks bind to MENU+L2. That
+ *                            way minarch writes the game's save data and a
+ *                            save state, and exits normally.
+ *
+ * Usage: menuquit kill|shortcut <pid>
  * Exits on its own once <pid> is gone. After quitting PICO-8 it stays
  * around, holding the buttons, until MENU is let go (see below); launch.sh
  * doesn't wait for that, so MinUI comes back straight away.
@@ -28,6 +34,7 @@
 #define KEY_BYTES 96 /* (KEY_MAX + 1) / 8 */
 #define EVIOCGKEY 0x80604518 /* _IOC(_IOC_READ, 'E', 0x18, KEY_BYTES) */
 #define KEY_ESC 1 /* the Mini's MENU button */
+#define KEY_TAB 15 /* the Mini's L2 button */
 
 #define SIGKILL 9
 #define SIGTERM 15
@@ -86,7 +93,23 @@ static void sleep_ms(int ms) {
 	sys3(SYS_poll, (long)&none, 0, ms);
 }
 
-static void quit_pico8(int pid) {
+static void send_key(int fd, int code, int value) {
+	struct input_event_ ev[2] = {
+		{ 0, 0, EV_KEY, (unsigned short)code, value },
+		{ 0, 0, EV_SYN, SYN_REPORT, 0 },
+	};
+	sys3(SYS_write, fd, (long)ev, sizeof ev);
+}
+
+/* minarch reads buttons once per frame; hold L2 for a few frames so it
+ * sees the press on its own. */
+static void press_shortcut(int fd) {
+	send_key(fd, KEY_TAB, 1);
+	sleep_ms(80);
+	send_key(fd, KEY_TAB, 0);
+}
+
+static void kill_program(int pid) {
 	sys3(SYS_kill, pid, SIGTERM, 0);
 	u32 start = now_ms();
 	while (alive(pid) && now_ms() - start < KILL_AFTER_MS)
@@ -147,20 +170,26 @@ static void release_grab_on_menu_up(int fd) {
 				released = 1;
 	}
 	sys3(SYS_ioctl, fd, EVIOCGRAB, 0);
-	if (released) {
-		struct input_event_ up[2] = {
-			{ 0, 0, EV_KEY, KEY_ESC, 0 },
-			{ 0, 0, EV_SYN, SYN_REPORT, 0 },
-		};
-		sys3(SYS_write, fd, (long)up, sizeof up);
-	}
+	if (released)
+		send_key(fd, KEY_ESC, 0);
 	/* On timeout keymon still gets the real release later, ungrabbed. */
+}
+
+static int streq(const char *a, const char *b) {
+	while (*a && *a == *b)
+		a++, b++;
+	return *a == *b;
 }
 
 int cmain(long *sp) {
 	int argc = (int)sp[0];
 	char **argv = (char **)(sp + 1);
-	int pid = argc > 1 ? parse_pid(argv[1]) : 0;
+	if (argc < 3)
+		return 2;
+	int shortcut = streq(argv[1], "shortcut");
+	if (!shortcut && !streq(argv[1], "kill"))
+		return 2;
+	int pid = parse_pid(argv[2]);
 	if (pid <= 1)
 		return 2;
 
@@ -175,8 +204,15 @@ int cmain(long *sp) {
 				struct input_event_ ev[8];
 				long n = sys3(SYS_read, fd, (long)ev, sizeof ev);
 				for (long i = 0; n > 0 && i < n / (long)sizeof ev[0]; i++) {
-					if (ev[i].type != EV_KEY || ev[i].code != KEY_ESC)
+					if (ev[i].type != EV_KEY)
 						continue;
+					/* Another button with MENU down is a combo (brightness,
+					 * minarch shortcuts), not a hold: cancel. */
+					if (ev[i].code != KEY_ESC) {
+						if (ev[i].value == 1)
+							held = 0;
+						continue;
+					}
 					if (ev[i].value == 1) {
 						held = 1;
 						held_since = now_ms();
@@ -190,10 +226,22 @@ int cmain(long *sp) {
 		}
 
 		if (held && now_ms() - held_since >= HOLD_MS) {
-			int grabbed = fd >= 0 && sys3(SYS_ioctl, fd, EVIOCGRAB, 1) == 0;
-			quit_pico8(pid);
-			if (grabbed)
-				release_grab_on_menu_up(fd);
+			if (fd < 0)
+				break;
+			if (shortcut) {
+				/* The game has to see the shortcut, so send it before
+				 * taking the buttons; it's already queued for minarch
+				 * when the grab starts. */
+				press_shortcut(fd);
+				int grabbed = sys3(SYS_ioctl, fd, EVIOCGRAB, 1) == 0;
+				if (grabbed)
+					release_grab_on_menu_up(fd);
+			} else {
+				int grabbed = sys3(SYS_ioctl, fd, EVIOCGRAB, 1) == 0;
+				kill_program(pid);
+				if (grabbed)
+					release_grab_on_menu_up(fd);
+			}
 			break;
 		}
 	}
