@@ -20,8 +20,7 @@
  *                            and released together it doesn't fast-forward,
  *                            but like any MENU combo it makes minarch ignore
  *                            the MENU release that would open its menu.
- *   In both shortcut modes SELECT+A resets the game (presses MENU+L1,
- *   minarch's Reset Game shortcut) and SELECT+X opens minarch's menu.
+ *   In both shortcut modes SELECT+X opens minarch's menu (taps MENU).
  *
  * Usage: menuquit kill|shortcut|shortcut-nomenu <pid>
  * Exit status QUIT_BY_MENU (3) when MENU quit the game, else 0.
@@ -50,8 +49,6 @@
 #define KEY_BACKSPACE 14 /* the Mini's R2 button */
 #define KEY_ENTER 28 /* the Mini's START button */
 #define KEY_X_BTN 42 /* the Mini's X button (KEY_LEFTSHIFT) */
-#define KEY_L1_BTN 18 /* the Mini's L1 button (KEY_E) */
-#define KEY_A_BTN 57 /* the Mini's A button (KEY_SPACE) */
 #define KEY_SELECT 97 /* the Mini's SELECT button (KEY_RIGHTCTRL) */
 
 #define SIGKILL 9
@@ -272,23 +269,13 @@ int cmain(long *sp) {
 						log_key("read", ev[i].code, ev[i].value);
 					if (shortcut && ev[i].code == KEY_SELECT && ev[i].value != 2)
 						select_down = ev[i].value;
-					/* SELECT+A: press MENU+L1, minarch's Reset Game shortcut
-					 * (not MENU+Y: Y is the Alt key, and an injected Alt is
-					 * ignored, while injected letter keys like L1 work).
-					 * SELECT+X: tap MENU, which opens minarch's menu (a MENU
+					/* SELECT+X: tap MENU, which opens minarch's menu (a MENU
 					 * press of our own isn't marked as a combo; menuquit skips
 					 * its own MENU events so it doesn't block it). */
-					if (shortcut && select_down && ev[i].value == 1 &&
-					    (ev[i].code == KEY_A_BTN || ev[i].code == KEY_X_BTN)) {
+					if (shortcut && select_down && ev[i].value == 1 && ev[i].code == KEY_X_BTN) {
 						skip_menu_events = 2;
 						send_key(fd, KEY_ESC, 1);
 						sleep_ms(100);
-						if (ev[i].code == KEY_A_BTN) {
-							send_key(fd, KEY_L1_BTN, 1);
-							sleep_ms(100);
-							send_key(fd, KEY_L1_BTN, 0);
-							sleep_ms(100);
-						}
 						send_key(fd, KEY_ESC, 0);
 					}
 					if (ev[i].code == KEY_ESC && skip_menu_events > 0 && ev[i].value != 2) {

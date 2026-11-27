@@ -18,7 +18,7 @@ mkdir -p "$SAVES_PATH/$EMU_TAG"
 HOME="$USERDATA_PATH"
 
 # Settings this pak needs in minarch's user config: Save & Quit on MENU+L2,
-# Hold FF on MENU+R2 and Reset Game on MENU+L1 (which menuquit relies on),
+# Hold FF on MENU+R2 (which menuquit relies on), Reset Game unbound,
 # plus any per-system extras. minarch only reads shortcut bindings from its user configs
 # (default.cfg "bind" lines are game buttons), so set them in this core's
 # minarch.cfg and any per-game .cfg, keeping every other setting.
@@ -27,7 +27,7 @@ mkdir -p "$CFG_DIR"
 [ -f "$CFG_DIR/minarch.cfg" ] || : >"$CFG_DIR/minarch.cfg"
 SETTINGS='bind Save & Quit = MENU+L2
 bind Hold FF = MENU+R2
-bind Reset Game = MENU+L1@EXTRA@'
+bind Reset Game = NONE@EXTRA@'
 KEYS="$CFG_DIR/.menuquit-keys"
 printf '%s\n' "$SETTINGS" | sed 's/ = .*/ = /' >"$KEYS"
 for cfg in "$CFG_DIR"/*.cfg; do
