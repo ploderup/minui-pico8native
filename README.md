@@ -101,9 +101,10 @@ replacing what was there.
 
 MinUI's menu opens its info screen on a quick MENU tap, and a held MENU
 still sends events as the menu starts. So once `menuquit` triggers, it takes
-the buttons for itself (EVIOCGRAB) until MENU is released (up to 5 s), then
-sends a MENU release to MinUI's keymon so it doesn't think MENU is still
-held.
+the buttons for itself (EVIOCGRAB) until MENU is released (up to 5 s).
+MinUI's keymon saw MENU go down but not up, and the kernel won't replay a
+release for a key that's already up, so `launch.sh` then restarts keymon;
+otherwise it would keep treating the volume buttons as brightness.
 
 ## Building
 

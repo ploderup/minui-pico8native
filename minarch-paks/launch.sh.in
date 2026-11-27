@@ -1,8 +1,9 @@
 #!/bin/sh
 # MinUI's stock @TAG@.pak for the Miyoo Mini, plus "hold MENU to quit":
 # menuquit presses MENU+L2 (bound below to minarch's Save & Quit shortcut)
-# when MENU is held for a second. It also stops a MENU tap from opening the
-# in-game menu, unless /.userdata/miyoomini/enable-game-menu exists.
+# when MENU is held for a second, and the game resumes from that point next
+# time. It also stops a MENU tap from opening the in-game menu, unless
+# /.userdata/miyoomini/enable-game-menu exists.
 # Overrides /.system/miyoomini/paks/Emus/@TAG@.pak.
 
 EMU_EXE=@CORE@
@@ -34,10 +35,25 @@ for cfg in "$CFG_DIR"/*.cfg; do
 	} >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 done
 
+# Resume from the state Save & Quit made last time, the same as pressing X on
+# the game in MinUI's list: MinUI keeps the slot it used here. (Multi-disc
+# .m3u games keep theirs under the .m3u's name, so they don't auto-resume.)
+SLOT_FILE="$SHARED_USERDATA_PATH/.minui/$EMU_TAG/$(basename "$ROM").txt"
+[ ! -f "$SLOT_FILE" ] || cp "$SLOT_FILE" /tmp/resume_slot.txt
+
 cd "$HOME"
 nice -20 minarch.elf "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" > "$LOGS_PATH/$EMU_TAG.txt" 2>&1 &
 GAME_PID=$!
 MODE=shortcut-nomenu
 [ ! -f "$USERDATA_PATH/enable-game-menu" ] || MODE=shortcut
-"$PAK_DIR/bin/menuquit" "$MODE" "$GAME_PID" &
+# After a MENU quit, restart MinUI's keymon: it saw MENU go down but not up
+# (menuquit hides the release from the menu), and would otherwise treat the
+# volume buttons as brightness until MENU is pressed again.
+(
+	"$PAK_DIR/bin/menuquit" "$MODE" "$GAME_PID"
+	if [ $? -eq 3 ]; then
+		killall keymon.elf 2>/dev/null
+		keymon.elf >/dev/null 2>&1 &
+	fi
+) &
 wait "$GAME_PID"

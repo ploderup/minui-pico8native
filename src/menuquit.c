@@ -22,6 +22,7 @@
  *                            the MENU release that would open its menu.
  *
  * Usage: menuquit kill|shortcut|shortcut-nomenu <pid>
+ * Exit status QUIT_BY_MENU (3) when MENU quit the game, else 0.
  * Exits on its own once <pid> is gone. After quitting PICO-8 it stays
  * around, holding the buttons, until MENU is let go (see below); launch.sh
  * doesn't wait for that, so MinUI comes back straight away.
@@ -33,6 +34,7 @@
 #define HOLD_MS 1000
 #define KILL_AFTER_MS 3000
 #define POLL_MS 100
+#define QUIT_BY_MENU 3 /* exit status: MENU quit the game */
 #define RELEASE_TIMEOUT_MS 5000
 
 #define EV_SYN 0
@@ -159,11 +161,12 @@ static int parse_pid(const char *s) {
  * 250 ms, and a held MENU keeps sending key events as the menu starts. So
  * from the moment MENU triggers the quit, take the buttons for ourselves
  * (EVIOCGRAB: other readers get nothing) until MENU is actually released.
- * Then let go and send one MENU release to the other readers. That clears
- * MinUI's keymon, which saw the original press and would otherwise treat
- * MENU as still held (turning the volume buttons into brightness). The
- * menu's SDL drops a release for a key it never saw go down, so it is
- * unaffected. */
+ *
+ * MinUI's keymon saw the original press but not the release, so it thinks
+ * MENU is still held (on the Plus that turns the volume buttons into
+ * brightness). The release can't be replayed to it: the kernel drops an
+ * injected release for a key that is already up. Instead menuquit exits
+ * with QUIT_BY_MENU and launch.sh restarts keymon. */
 static int menu_is_down(int fd) {
 	unsigned char keys[KEY_BYTES];
 	for (int i = 0; i < KEY_BYTES; i++)
@@ -178,10 +181,6 @@ static void release_grab_on_menu_up(int fd) {
 	/* Let go in the moment between the hold check and the grab? Then
 	 * everyone already saw the release and there is nothing to hide. */
 	int released = !menu_is_down(fd);
-	if (released) {
-		sys3(SYS_ioctl, fd, EVIOCGRAB, 0);
-		return;
-	}
 	while (!released && now_ms() - start < RELEASE_TIMEOUT_MS) {
 		struct pollfd_ p = { fd, POLLIN, 0 };
 		if (sys3(SYS_poll, (long)&p, 1, POLL_MS) <= 0)
@@ -193,9 +192,6 @@ static void release_grab_on_menu_up(int fd) {
 				released = 1;
 	}
 	sys3(SYS_ioctl, fd, EVIOCGRAB, 0);
-	if (released)
-		send_key(fd, KEY_ESC, 0);
-	/* On timeout keymon still gets the real release later, ungrabbed. */
 }
 
 static int streq(const char *a, const char *b) {
@@ -218,7 +214,7 @@ int cmain(long *sp) {
 		return 2;
 
 	int fd = (int)sys3(SYS_open, (long)"/dev/input/event0", O_RDWR | O_NONBLOCK, 0);
-	int held = 0;
+	int held = 0, quit = 0;
 	u32 held_since = 0;
 
 	while (alive(pid)) {
@@ -257,6 +253,7 @@ int cmain(long *sp) {
 		if (held && now_ms() - held_since >= HOLD_MS) {
 			if (fd < 0)
 				break;
+			quit = 1;
 			if (shortcut) {
 				/* The game has to see the shortcut, so send it before
 				 * taking the buttons; it's already queued for minarch
@@ -274,7 +271,7 @@ int cmain(long *sp) {
 			break;
 		}
 	}
-	return 0;
+	return quit ? QUIT_BY_MENU : 0;
 }
 
 __attribute__((naked, noreturn)) void _start(void) {

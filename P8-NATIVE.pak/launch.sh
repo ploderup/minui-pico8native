@@ -119,7 +119,15 @@ export HOME="$HOME_DIR"
 
 "$BIN_DIR/pico8_dyn" -preblit_scale 3 -run "$ROM" &
 P8_PID=$!
-"$PAK_DIR/bin/menuquit" kill "$P8_PID" &
+# After a MENU quit, restart MinUI's keymon: it saw MENU go down but not up,
+# and would otherwise treat the volume buttons as brightness.
+(
+	"$PAK_DIR/bin/menuquit" kill "$P8_PID"
+	if [ $? -eq 3 ]; then
+		killall keymon.elf 2>/dev/null
+		LD_LIBRARY_PATH="$ORIG_LD_LIBRARY_PATH" HOME="$USERDATA_PATH" keymon.elf >/dev/null 2>&1 &
+	fi
+) &
 wait "$P8_PID"
 echo "p8-native: pico8_dyn exited with $?"
 # Don't wait for menuquit: it exits by itself once PICO-8 is gone, and after a
