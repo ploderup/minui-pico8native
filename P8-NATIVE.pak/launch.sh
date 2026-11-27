@@ -123,7 +123,9 @@ P8_PID=$!
 EXIT_PID=$!
 wait "$P8_PID"
 echo "p8-native: pico8_dyn exited with $?"
-kill "$EXIT_PID" 2>/dev/null
+# p8exit exits by itself once PICO-8 is gone; if MENU closed PICO-8 it first
+# waits for MENU to be let go, so MinUI's menu doesn't see it as a press.
+wait "$EXIT_PID"
 
 # --- restore -----------------------------------------------------------------
 

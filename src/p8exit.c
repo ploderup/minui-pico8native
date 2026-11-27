@@ -8,7 +8,8 @@
  * has not gone within KILL_AFTER_MS.
  *
  * Usage: p8exit <pid>
- * Exits on its own once <pid> is gone.
+ * Exits on its own once <pid> is gone. After quitting PICO-8 it waits for
+ * MENU to be released before exiting, and launch.sh waits for it.
  *
  * Built freestanding (no libc) so it can be compiled with stock clang and
  * lld for armv7 without an ARM sysroot; see build.sh.
@@ -17,6 +18,8 @@
 #define HOLD_MS 1000
 #define KILL_AFTER_MS 3000
 #define POLL_MS 100
+#define RELEASE_TIMEOUT_MS 10000
+#define SETTLE_MS 250
 
 #define EV_KEY 1
 #define KEY_ESC 1 /* the Mini's MENU button */
@@ -97,6 +100,22 @@ static int parse_pid(const char *s) {
 	return v;
 }
 
+/* Block until MENU is released (or RELEASE_TIMEOUT_MS passes), so MinUI's
+ * menu doesn't start with MENU still down and open its info screen. */
+static void wait_for_release(int fd) {
+	u32 start = now_ms();
+	while (fd >= 0 && now_ms() - start < RELEASE_TIMEOUT_MS) {
+		struct pollfd_ p = { fd, POLLIN, 0 };
+		if (sys3(SYS_poll, (long)&p, 1, POLL_MS) <= 0)
+			continue;
+		struct input_event_ ev[8];
+		long n = sys3(SYS_read, fd, (long)ev, sizeof ev);
+		for (long i = 0; n > 0 && i < n / (long)sizeof ev[0]; i++)
+			if (ev[i].type == EV_KEY && ev[i].code == KEY_ESC && ev[i].value == 0)
+				return;
+	}
+}
+
 int cmain(long *sp) {
 	int argc = (int)sp[0];
 	char **argv = (char **)(sp + 1);
@@ -131,6 +150,8 @@ int cmain(long *sp) {
 
 		if (held && now_ms() - held_since >= HOLD_MS) {
 			quit_pico8(pid);
+			wait_for_release(fd);
+			sleep_ms(SETTLE_MS);
 			break;
 		}
 	}
