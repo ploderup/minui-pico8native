@@ -42,8 +42,11 @@ sleep and quicksave/auto-resume aren't available in it.
 
 `launch.sh`:
 
-- stops the stock audioserver (MinUI's sound path), because the Miyoo SDL2
-  audio driver talks to the audio hardware directly, and restarts it after;
+- sends PICO-8's sound through MinUI's own path (the stock audioserver, via
+  SDL2's `dsp` driver and MinUI's preloaded libpadsp), so MinUI's volume
+  buttons keep working. An empty `/Saves/P8-NATIVE/mmiyoo-audio` file switches
+  to Onion's method instead: stop audioserver and let the Miyoo SDL2 driver
+  use the audio hardware directly;
 - enforces the display settings in PICO-8's `config.txt` that the Miyoo SDL2
   driver needs (wrong ones give a black screen);
 - turns on MinUI's swap file and raises the CPU clock, as Onion does;

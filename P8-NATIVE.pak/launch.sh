@@ -82,31 +82,29 @@ sed "s|@PAK@|$PAK_DIR|g" "$PAK_DIR/onioncfg.json.in" >"$PAK_DIR/cfg/onioncfg.jso
 
 # --- audio -------------------------------------------------------------------
 
-# MinUI routes sound through the stock audioserver (via libpadsp). The Miyoo
-# SDL2 driver talks to the audio hardware directly instead, which it can't do
-# while audioserver holds it, so stop it for the session and restart it after.
-AO=/proc/mi_modules/mi_ao/mi_ao0
-VOL="$(awk '/LineOut/ {gsub(",", "", $8); print $8; exit}' "$AO" 2>/dev/null)"
-MUTE="$(awk '/LineOut/ {print $6; exit}' "$AO" 2>/dev/null)"
+# Default: leave MinUI's sound path alone. MinUI keeps the stock audioserver
+# running and preloads libpadsp, which carries /dev/dsp output to it; SDL2's
+# "dsp" driver uses exactly that, as MyMinUI does. MinUI's volume buttons keep
+# working because nothing else touches the audio hardware.
+#
+# Alternative (Onion's way): stop audioserver and let the Miyoo SDL2 driver
+# drive the audio hardware itself. Create an empty file named "mmiyoo-audio"
+# in /Saves/P8-NATIVE/ to use it.
+AUDIO=dsp
 RESTART_AUDIO=""
-if pidof audioserver >/dev/null 2>&1; then
-	RESTART_AUDIO=plus
-	pkill -9 -f audioserver
-elif pidof audioserver.mod >/dev/null 2>&1; then
-	RESTART_AUDIO=mini
-	killall -q audioserver.mod
+if [ -f "$HOME_DIR/mmiyoo-audio" ]; then
+	AUDIO=mmiyoo
+	if pidof audioserver >/dev/null 2>&1; then
+		RESTART_AUDIO=plus
+		pkill -9 -f audioserver
+	elif pidof audioserver.mod >/dev/null 2>&1; then
+		RESTART_AUDIO=mini
+		killall -q audioserver.mod
+	fi
+	unset LD_PRELOAD
 fi
-unset LD_PRELOAD
-if [ -n "$VOL" ] && [ -e "$AO" ]; then
-	(
-		for _ in 1 2 3 4 5 6 7 8 9 10; do
-			echo "set_ao_volume 0 ${VOL}dB" >"$AO"
-			echo "set_ao_volume 1 ${VOL}dB" >"$AO"
-			[ -n "$MUTE" ] && echo "set_ao_mute $MUTE" >"$AO"
-			sleep 0.3
-		done
-	) &
-fi
+echo "p8-native: audio=$AUDIO LD_PRELOAD=${LD_PRELOAD:-} audioserver=$(pidof audioserver audioserver.mod)"
+grep LineOut /proc/mi_modules/mi_ao/mi_ao0 2>/dev/null | head -n 1
 
 # --- run ---------------------------------------------------------------------
 
@@ -116,7 +114,7 @@ overclock.elf "${CPU_SPEED_PERF:-1488000}"
 ORIG_LD_LIBRARY_PATH="$LD_LIBRARY_PATH"
 cd "$PAK_DIR"
 export LD_LIBRARY_PATH="$PAK_DIR/lib:$LD_LIBRARY_PATH"
-export SDL_VIDEODRIVER=mmiyoo SDL_AUDIODRIVER=mmiyoo EGL_VIDEODRIVER=mmiyoo
+export SDL_VIDEODRIVER=mmiyoo SDL_AUDIODRIVER="$AUDIO" EGL_VIDEODRIVER=mmiyoo
 export HOME="$HOME_DIR"
 
 "$BIN_DIR/pico8_dyn" -preblit_scale 3 -run "$ROM" &
