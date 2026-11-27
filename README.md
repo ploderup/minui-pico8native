@@ -68,8 +68,11 @@ MinUI's emulator frontend (minarch) has a **Save & Quit** shortcut, unbound
 by default, which can only be a MENU+button combo. MenuQuit's paks are
 MinUI's stock emulator paks with two changes:
 
-- `default.cfg` binds Save & Quit to MENU+L2 and Hold FF to MENU+R2;
-- `launch.sh` runs `menuquit` next to minarch. When MENU has been held on
+- `launch.sh` binds Save & Quit to MENU+L2 and Hold FF to MENU+R2 in the
+  core's user config (`/.userdata/miyoomini/<TAG>-<core>/minarch.cfg`, plus
+  any per-game `.cfg` there), leaving other settings as they are. (minarch
+  reads shortcut bindings only from those files; `bind` lines in a pak's
+  `default.cfg` define game buttons.) It then runs `menuquit` next to minarch. When MENU has been held on
   its own for a second, it presses L2, so minarch writes the game's save
   data and a save state and exits the normal way.
 
@@ -90,11 +93,6 @@ Unzip `MenuQuit-miyoomini.zip` and copy its `Emus` folder to the root of the
 card, merging with what's there. Paks in `/Emus/miyoomini/` take priority
 over MinUI's built-in ones in `/.system/`, so nothing in MinUI is changed;
 delete them to go back.
-
-If you've used "Save Changes" in a game's options before, that saved config
-takes priority over `default.cfg`: set **Options → Shortcuts → Save & Quit**
-to MENU+L2 and **Hold FF** to MENU+R2 there (with `enable-game-menu` in place
-to reach the menu).
 
 Save & Quit saves a state in the in-game menu's current save slot,
 replacing what was there.

@@ -32,7 +32,7 @@ grep -v '^#' minarch-paks/systems.txt | while read -r tag core; do
 	pak="dist/stage/Emus/miyoomini/$tag.pak"
 	mkdir -p "$pak/bin"
 	sed -e "s|@TAG@|$tag|g" -e "s|@CORE@|$core|g" minarch-paks/launch.sh.in >"$pak/launch.sh"
-	{ cat "minarch-paks/defaults/$tag.cfg"; echo; echo "bind Save & Quit = MENU+L2"; echo "bind Hold FF = MENU+R2"; } >"$pak/default.cfg"
+	cp "minarch-paks/defaults/$tag.cfg" "$pak/default.cfg"
 	cp build/menuquit "$pak/bin/menuquit"
 	chmod +x "$pak/launch.sh" "$pak/bin/menuquit"
 done

@@ -1,6 +1,6 @@
 #!/bin/sh
 # MinUI's stock @TAG@.pak for the Miyoo Mini, plus "hold MENU to quit":
-# menuquit presses MENU+L2 (bound to minarch's Save & Quit in default.cfg)
+# menuquit presses MENU+L2 (bound below to minarch's Save & Quit shortcut)
 # when MENU is held for a second. It also stops a MENU tap from opening the
 # in-game menu, unless /.userdata/miyoomini/enable-game-menu exists.
 # Overrides /.system/miyoomini/paks/Emus/@TAG@.pak.
@@ -15,6 +15,25 @@ ROM="$1"
 mkdir -p "$BIOS_PATH/$EMU_TAG"
 mkdir -p "$SAVES_PATH/$EMU_TAG"
 HOME="$USERDATA_PATH"
+
+# Bind minarch's Save & Quit to MENU+L2 and Hold FF to MENU+R2, which
+# menuquit relies on. minarch only reads shortcut bindings from its user
+# configs (default.cfg "bind" lines are game buttons), so set them in this
+# core's minarch.cfg and any per-game .cfg, keeping every other setting.
+CFG_DIR="$USERDATA_PATH/$EMU_TAG-$EMU_EXE"
+mkdir -p "$CFG_DIR"
+[ -f "$CFG_DIR/minarch.cfg" ] || : >"$CFG_DIR/minarch.cfg"
+for cfg in "$CFG_DIR"/*.cfg; do
+	if grep -qx 'bind Save & Quit = MENU+L2' "$cfg" && grep -qx 'bind Hold FF = MENU+R2' "$cfg"; then
+		continue
+	fi
+	{
+		grep -v -e '^bind Save & Quit = ' -e '^bind Hold FF = ' "$cfg"
+		echo 'bind Save & Quit = MENU+L2'
+		echo 'bind Hold FF = MENU+R2'
+	} >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
+done
+
 cd "$HOME"
 nice -20 minarch.elf "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" > "$LOGS_PATH/$EMU_TAG.txt" 2>&1 &
 GAME_PID=$!
