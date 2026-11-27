@@ -27,11 +27,17 @@ rm -rf dist/stage
 
 # --- MenuQuit: MinUI's stock emulator paks + hold-MENU-to-quit ---------------
 rm -rf dist/stage dist/MenuQuit-miyoomini.zip
-grep -v '^#' minarch-paks/systems.txt | while read -r tag core; do
+grep -v '^#' minarch-paks/systems.txt | while read -r tag core extra; do
 	[ -n "$tag" ] || continue
 	pak="dist/stage/Emus/miyoomini/$tag.pak"
 	mkdir -p "$pak/bin"
-	sed -e "s|@TAG@|$tag|g" -e "s|@CORE@|$core|g" minarch-paks/launch.sh.in >"$pak/launch.sh"
+	# extra settings: "a = b|c = d" -> one line each, after the bindings
+	extra_lines=""
+	if [ -n "$extra" ]; then
+		extra_lines="$(printf '%s' "$extra" | tr '|' '\n' | sed 's/^/\\n/' | tr -d '\n')"
+	fi
+	sed -e "s|@TAG@|$tag|g" -e "s|@CORE@|$core|g" -e "s|@EXTRA@|$extra_lines|" \
+		minarch-paks/launch.sh.in >"$pak/launch.sh"
 	cp "minarch-paks/defaults/$tag.cfg" "$pak/default.cfg"
 	cp build/menuquit "$pak/bin/menuquit"
 	chmod +x "$pak/launch.sh" "$pak/bin/menuquit"

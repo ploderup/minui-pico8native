@@ -72,7 +72,9 @@ MinUI's stock emulator paks with two changes:
   core's user config (`/.userdata/miyoomini/<TAG>-<core>/minarch.cfg`, plus
   any per-game `.cfg` there), leaving other settings as they are. (minarch
   reads shortcut bindings only from those files; `bind` lines in a pak's
-  `default.cfg` define game buttons.) It then runs `menuquit` next to minarch. When MENU has been held on
+  `default.cfg` define game buttons.) Per-system extras from
+  `minarch-paks/systems.txt` go there too: GBA is set to Fullscreen scaling.
+  It then runs `menuquit` next to minarch. When MENU has been held on
   its own for a second, it presses L2, so minarch writes the game's save
   data and a save state and exits the normal way.
 
