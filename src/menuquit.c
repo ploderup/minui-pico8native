@@ -138,6 +138,12 @@ static void tap_menu_blocker(int fd) {
  * R2 tap (MENU+R2, Hold FF) marks this MENU press as a combo, so minarch
  * won't open its menu on the release even if Reset Game isn't bound. */
 static void press_reset(int fd) {
+	/* Let go of SELECT and START first. MENU+Y works pressed by hand, but not
+	 * with them still down (SELECT is the Ctrl key, Y the Alt key). The
+	 * kernel then counts them as up and drops the real release later. */
+	send_key(fd, KEY_RIGHTCTRL, 0);
+	send_key(fd, KEY_ENTER, 0);
+	sleep_ms(40);
 	send_key(fd, KEY_ESC, 1);
 	sleep_ms(40);
 	tap_menu_blocker(fd);
