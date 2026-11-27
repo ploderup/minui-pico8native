@@ -134,9 +134,13 @@ static void tap_menu_blocker(int fd) {
 }
 
 /* SELECT+START: press MENU+Y (minarch's "Reset Game" shortcut). MENU first,
- * so minarch sees Y while MENU is down; held for a few frames each way. */
+ * so minarch sees Y while MENU is down; held for a few frames each way. The
+ * R2 tap (MENU+R2, Hold FF) marks this MENU press as a combo, so minarch
+ * won't open its menu on the release even if Reset Game isn't bound. */
 static void press_reset(int fd) {
 	send_key(fd, KEY_ESC, 1);
+	sleep_ms(40);
+	tap_menu_blocker(fd);
 	sleep_ms(40);
 	send_key(fd, KEY_LEFTALT, 1);
 	sleep_ms(80);
