@@ -20,7 +20,8 @@
  *                            and released together it doesn't fast-forward,
  *                            but like any MENU combo it makes minarch ignore
  *                            the MENU release that would open its menu.
- *                            MENU+START still opens it (see below).
+ *   In both shortcut modes SELECT+A resets the game (presses MENU+Y,
+ *   minarch's Reset Game shortcut) and SELECT+X opens minarch's menu.
  *
  * Usage: menuquit kill|shortcut|shortcut-nomenu <pid>
  * Exit status QUIT_BY_MENU (3) when MENU quit the game, else 0.
@@ -48,6 +49,10 @@
 #define KEY_TAB 15 /* the Mini's L2 button */
 #define KEY_BACKSPACE 14 /* the Mini's R2 button */
 #define KEY_ENTER 28 /* the Mini's START button */
+#define KEY_X_BTN 42 /* the Mini's X button (KEY_LEFTSHIFT) */
+#define KEY_Y_BTN 56 /* the Mini's Y button (KEY_LEFTALT) */
+#define KEY_A_BTN 57 /* the Mini's A button (KEY_SPACE) */
+#define KEY_SELECT 97 /* the Mini's SELECT button (KEY_RIGHTCTRL) */
 
 #define SIGKILL 9
 #define SIGTERM 15
@@ -106,7 +111,40 @@ static void sleep_ms(int ms) {
 	sys3(SYS_poll, (long)&none, 0, ms);
 }
 
+/* A line per button event to stderr (launch.sh sends it to a log). */
+static void log_str(const char *s) {
+	long n = 0;
+	while (s[n])
+		n++;
+	sys3(SYS_write, 2, (long)s, n);
+}
+static void log_int(long v) {
+	char buf[16];
+	int i = 15;
+	buf[i] = 0;
+	if (v < 0) {
+		log_str("-");
+		v = -v;
+	}
+	do {
+		buf[--i] = (char)('0' + v % 10);
+		v /= 10;
+	} while (v && i > 0);
+	log_str(buf + i);
+}
+static void log_key(const char *what, int code, int value) {
+	log_int((long)now_ms());
+	log_str(" ");
+	log_str(what);
+	log_str(" ");
+	log_int(code);
+	log_str("=");
+	log_int(value);
+	log_str("\n");
+}
+
 static void send_key(int fd, int code, int value) {
+	log_key("send", code, value);
 	struct input_event_ ev[2] = {
 		{ 0, 0, EV_KEY, (unsigned short)code, value },
 		{ 0, 0, EV_SYN, SYN_REPORT, 0 },
@@ -217,9 +255,8 @@ int cmain(long *sp) {
 
 	int fd = (int)sys3(SYS_open, (long)"/dev/input/event0", O_RDWR | O_NONBLOCK, 0);
 	int held = 0, quit = 0;
-	int held_menu = 0; /* MENU is down */
 	int skip_menu_events = 0; /* our own MENU release+press, see below */
-	int menu_reopened = 0;
+	int select_down = 0;
 	u32 held_since = 0;
 
 	while (alive(pid)) {
@@ -231,18 +268,26 @@ int cmain(long *sp) {
 				for (long i = 0; n > 0 && i < n / (long)sizeof ev[0]; i++) {
 					if (ev[i].type != EV_KEY)
 						continue;
-					/* MENU+START opens minarch's menu (shortcut-nomenu): the
-					 * MENU press was marked as a combo to keep minarch's menu
-					 * shut, and only a new MENU press clears that. So send a
-					 * MENU release and press; letting go of MENU then opens
-					 * the menu as usual. */
-					if (nomenu && ev[i].code == KEY_ENTER && ev[i].value == 1 &&
-					    held_menu && !menu_reopened) {
-						menu_reopened = 1;
+					if (ev[i].value != 2)
+						log_key("read", ev[i].code, ev[i].value);
+					if (shortcut && ev[i].code == KEY_SELECT && ev[i].value != 2)
+						select_down = ev[i].value;
+					/* SELECT+A: press MENU+Y, minarch's Reset Game shortcut.
+					 * SELECT+X: tap MENU, which opens minarch's menu (a MENU
+					 * press of our own isn't marked as a combo; menuquit skips
+					 * its own MENU events so it doesn't block it). */
+					if (shortcut && select_down && ev[i].value == 1 &&
+					    (ev[i].code == KEY_A_BTN || ev[i].code == KEY_X_BTN)) {
 						skip_menu_events = 2;
-						send_key(fd, KEY_ESC, 0);
-						sleep_ms(30);
 						send_key(fd, KEY_ESC, 1);
+						sleep_ms(100);
+						if (ev[i].code == KEY_A_BTN) {
+							send_key(fd, KEY_Y_BTN, 1);
+							sleep_ms(100);
+							send_key(fd, KEY_Y_BTN, 0);
+							sleep_ms(100);
+						}
+						send_key(fd, KEY_ESC, 0);
 					}
 					if (ev[i].code == KEY_ESC && skip_menu_events > 0 && ev[i].value != 2) {
 						skip_menu_events--;
@@ -260,14 +305,11 @@ int cmain(long *sp) {
 					}
 					if (ev[i].value == 1) {
 						held = 1;
-						held_menu = 1;
 						held_since = now_ms();
 						if (nomenu)
 							tap_menu_blocker(fd);
 					} else if (ev[i].value == 0) {
 						held = 0;
-						held_menu = 0;
-						menu_reopened = 0;
 					}
 				}
 			}

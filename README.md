@@ -86,10 +86,10 @@ menu back (save states, options), create an empty file named
 
 MENU combos (MENU + volume for brightness, other shortcuts) cancel the hold.
 
-**MENU+A resets the game** (minarch's Reset Game shortcut, bound by
-`launch.sh`), and **MENU+START opens the in-game menu** even with it
-otherwise blocked: `menuquit` sends a MENU release and press, so minarch
-sees a fresh MENU press that isn't marked as a combo.
+**SELECT+A resets the game** and **SELECT+X opens the in-game menu**:
+`menuquit` presses MENU+Y (minarch's Reset Game shortcut, bound by
+`launch.sh`) or taps MENU for you. It logs the button events it reads and
+sends to `/.userdata/miyoomini/logs/menuquit.txt`.
 
 Pressing MENU+L2 yourself does the same thing.
 
