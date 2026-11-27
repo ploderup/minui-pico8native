@@ -4,7 +4,8 @@ Two add-ons for stock [MinUI](https://github.com/shauninman/MinUI):
 
 - **P8-NATIVE**: native PICO-8.
 - **MenuQuit**: hold MENU for a second to quit any of MinUI's own emulators
-  (GB, GBC, GBA, NES, SNES, Genesis, PlayStation) back to the menu.
+  (GB, GBC, GBA, NES, SNES, Genesis, PlayStation) back to the menu, and stop
+  a MENU tap from opening the in-game menu.
 
 ## P8-NATIVE
 
@@ -67,13 +68,19 @@ MinUI's emulator frontend (minarch) has a **Save & Quit** shortcut, unbound
 by default, which can only be a MENU+button combo. MenuQuit's paks are
 MinUI's stock emulator paks with two changes:
 
-- `default.cfg` binds Save & Quit to MENU+L2;
-- `launch.sh` runs `menuquit shortcut` next to minarch. When MENU has been
-  held on its own for a second, it presses L2, so minarch writes the game's
-  save data and a save state and exits the normal way.
+- `default.cfg` binds Save & Quit to MENU+L2 and Hold FF to MENU+R2;
+- `launch.sh` runs `menuquit` next to minarch. When MENU has been held on
+  its own for a second, it presses L2, so minarch writes the game's save
+  data and a save state and exits the normal way.
 
-A quick MENU tap still opens minarch's in-game menu, and MENU combos (MENU +
-volume for brightness, other shortcuts) cancel the hold.
+By default a MENU tap no longer opens minarch's in-game menu: on every MENU
+press, `menuquit` taps R2 (pressed and released together, so Hold FF turns
+fast-forward on and straight off), which makes minarch treat the press as a
+combo and ignore the release that would open its menu. To get the in-game
+menu back (save states, options), create an empty file named
+`enable-game-menu` in `/.userdata/miyoomini/`.
+
+MENU combos (MENU + volume for brightness, other shortcuts) cancel the hold.
 
 Pressing MENU+L2 yourself does the same thing.
 
@@ -86,7 +93,8 @@ delete them to go back.
 
 If you've used "Save Changes" in a game's options before, that saved config
 takes priority over `default.cfg`: set **Options → Shortcuts → Save & Quit**
-to MENU+L2 there.
+to MENU+L2 and **Hold FF** to MENU+R2 there (with `enable-game-menu` in place
+to reach the menu).
 
 Save & Quit saves a state in the in-game menu's current save slot,
 replacing what was there.

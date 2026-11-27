@@ -1,7 +1,9 @@
 #!/bin/sh
 # MinUI's stock @TAG@.pak for the Miyoo Mini, plus "hold MENU to quit":
 # menuquit presses MENU+L2 (bound to minarch's Save & Quit in default.cfg)
-# when MENU is held for a second. Overrides /.system/miyoomini/paks/Emus/@TAG@.pak.
+# when MENU is held for a second. It also stops a MENU tap from opening the
+# in-game menu, unless /.userdata/miyoomini/enable-game-menu exists.
+# Overrides /.system/miyoomini/paks/Emus/@TAG@.pak.
 
 EMU_EXE=@CORE@
 
@@ -16,5 +18,7 @@ HOME="$USERDATA_PATH"
 cd "$HOME"
 nice -20 minarch.elf "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" > "$LOGS_PATH/$EMU_TAG.txt" 2>&1 &
 GAME_PID=$!
-"$PAK_DIR/bin/menuquit" shortcut "$GAME_PID" &
+MODE=shortcut-nomenu
+[ ! -f "$USERDATA_PATH/enable-game-menu" ] || MODE=shortcut
+"$PAK_DIR/bin/menuquit" "$MODE" "$GAME_PID" &
 wait "$GAME_PID"

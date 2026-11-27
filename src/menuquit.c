@@ -12,8 +12,16 @@
  *                            shortcut, which the paks bind to MENU+L2. That
  *                            way minarch writes the game's save data and a
  *                            save state, and exits normally.
+ *   menuquit shortcut-nomenu <pid>
+ *                            as "shortcut", and also stops a MENU tap from
+ *                            opening minarch's in-game menu: on every MENU
+ *                            press it taps R2, which the paks bind to
+ *                            minarch's MENU+R2 "Hold FF" shortcut. Pressed
+ *                            and released together it doesn't fast-forward,
+ *                            but like any MENU combo it makes minarch ignore
+ *                            the MENU release that would open its menu.
  *
- * Usage: menuquit kill|shortcut <pid>
+ * Usage: menuquit kill|shortcut|shortcut-nomenu <pid>
  * Exits on its own once <pid> is gone. After quitting PICO-8 it stays
  * around, holding the buttons, until MENU is let go (see below); launch.sh
  * doesn't wait for that, so MinUI comes back straight away.
@@ -35,6 +43,7 @@
 #define EVIOCGKEY 0x80604518 /* _IOC(_IOC_READ, 'E', 0x18, KEY_BYTES) */
 #define KEY_ESC 1 /* the Mini's MENU button */
 #define KEY_TAB 15 /* the Mini's L2 button */
+#define KEY_BACKSPACE 14 /* the Mini's R2 button */
 
 #define SIGKILL 9
 #define SIGTERM 15
@@ -96,6 +105,20 @@ static void sleep_ms(int ms) {
 static void send_key(int fd, int code, int value) {
 	struct input_event_ ev[2] = {
 		{ 0, 0, EV_KEY, (unsigned short)code, value },
+		{ 0, 0, EV_SYN, SYN_REPORT, 0 },
+	};
+	sys3(SYS_write, fd, (long)ev, sizeof ev);
+}
+
+/* Press and release R2 in one write, so minarch sees both in the same frame:
+ * "Hold FF" turns fast-forward on and straight back off (no visible effect,
+ * and the game never sees R2 as held), while marking the MENU press as a
+ * combo. */
+static void tap_menu_blocker(int fd) {
+	struct input_event_ ev[4] = {
+		{ 0, 0, EV_KEY, KEY_BACKSPACE, 1 },
+		{ 0, 0, EV_SYN, SYN_REPORT, 0 },
+		{ 0, 0, EV_KEY, KEY_BACKSPACE, 0 },
 		{ 0, 0, EV_SYN, SYN_REPORT, 0 },
 	};
 	sys3(SYS_write, fd, (long)ev, sizeof ev);
@@ -186,7 +209,8 @@ int cmain(long *sp) {
 	char **argv = (char **)(sp + 1);
 	if (argc < 3)
 		return 2;
-	int shortcut = streq(argv[1], "shortcut");
+	int nomenu = streq(argv[1], "shortcut-nomenu");
+	int shortcut = nomenu || streq(argv[1], "shortcut");
 	if (!shortcut && !streq(argv[1], "kill"))
 		return 2;
 	int pid = parse_pid(argv[2]);
@@ -209,13 +233,18 @@ int cmain(long *sp) {
 					/* Another button with MENU down is a combo (brightness,
 					 * minarch shortcuts), not a hold: cancel. */
 					if (ev[i].code != KEY_ESC) {
-						if (ev[i].value == 1)
+						/* L2/R2 are the buttons this program presses
+						 * itself, so they don't count. */
+						if (ev[i].value == 1 && ev[i].code != KEY_TAB &&
+						    ev[i].code != KEY_BACKSPACE)
 							held = 0;
 						continue;
 					}
 					if (ev[i].value == 1) {
 						held = 1;
 						held_since = now_ms();
+						if (nomenu)
+							tap_menu_blocker(fd);
 					} else if (ev[i].value == 0) {
 						held = 0;
 					}
