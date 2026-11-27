@@ -86,8 +86,10 @@ menu back (save states, options), create an empty file named
 
 MENU combos (MENU + volume for brightness, other shortcuts) cancel the hold.
 
-Holding **SELECT and START together for a second resets the game**: `menuquit` presses
-MENU+Y, bound to minarch's Reset Game shortcut.
+**MENU+A resets the game** (minarch's Reset Game shortcut, bound by
+`launch.sh`), and **MENU+START opens the in-game menu** even with it
+otherwise blocked: `menuquit` sends a MENU release and press, so minarch
+sees a fresh MENU press that isn't marked as a combo.
 
 Pressing MENU+L2 yourself does the same thing.
 

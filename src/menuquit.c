@@ -12,10 +12,6 @@
  *                            shortcut, which the paks bind to MENU+L2. That
  *                            way minarch writes the game's save data and a
  *                            save state, and exits normally.
- *   In both shortcut modes, holding SELECT and START together for HOLD_MS
- *   resets the game: it presses MENU+Y, which the paks bind to minarch's
- *   "Reset Game".
- *
  *   menuquit shortcut-nomenu <pid>
  *                            as "shortcut", and also stops a MENU tap from
  *                            opening minarch's in-game menu: on every MENU
@@ -24,6 +20,7 @@
  *                            and released together it doesn't fast-forward,
  *                            but like any MENU combo it makes minarch ignore
  *                            the MENU release that would open its menu.
+ *                            MENU+START still opens it (see below).
  *
  * Usage: menuquit kill|shortcut|shortcut-nomenu <pid>
  * Exit status QUIT_BY_MENU (3) when MENU quit the game, else 0.
@@ -51,8 +48,6 @@
 #define KEY_TAB 15 /* the Mini's L2 button */
 #define KEY_BACKSPACE 14 /* the Mini's R2 button */
 #define KEY_ENTER 28 /* the Mini's START button */
-#define KEY_LEFTALT 56 /* the Mini's Y button */
-#define KEY_RIGHTCTRL 97 /* the Mini's SELECT button */
 
 #define SIGKILL 9
 #define SIGTERM 15
@@ -131,28 +126,6 @@ static void tap_menu_blocker(int fd) {
 		{ 0, 0, EV_SYN, SYN_REPORT, 0 },
 	};
 	sys3(SYS_write, fd, (long)ev, sizeof ev);
-}
-
-/* SELECT+START: press MENU+Y (minarch's "Reset Game" shortcut). MENU first,
- * so minarch sees Y while MENU is down; held for a few frames each way. The
- * R2 tap (MENU+R2, Hold FF) marks this MENU press as a combo, so minarch
- * won't open its menu on the release even if Reset Game isn't bound. */
-static void press_reset(int fd) {
-	/* Let go of SELECT and START first. MENU+Y works pressed by hand, but not
-	 * with them still down (SELECT is the Ctrl key, Y the Alt key). The
-	 * kernel then counts them as up and drops the real release later. */
-	send_key(fd, KEY_RIGHTCTRL, 0);
-	send_key(fd, KEY_ENTER, 0);
-	sleep_ms(40);
-	send_key(fd, KEY_ESC, 1);
-	sleep_ms(40);
-	tap_menu_blocker(fd);
-	sleep_ms(40);
-	send_key(fd, KEY_LEFTALT, 1);
-	sleep_ms(80);
-	send_key(fd, KEY_LEFTALT, 0);
-	sleep_ms(40);
-	send_key(fd, KEY_ESC, 0);
 }
 
 /* minarch reads buttons once per frame; hold L2 for a few frames so it
@@ -244,8 +217,9 @@ int cmain(long *sp) {
 
 	int fd = (int)sys3(SYS_open, (long)"/dev/input/event0", O_RDWR | O_NONBLOCK, 0);
 	int held = 0, quit = 0;
-	int select_down = 0, start_down = 0, chord = 0, reset_sent = 0;
-	u32 chord_since = 0;
+	int held_menu = 0; /* MENU is down */
+	int skip_menu_events = 0; /* our own MENU release+press, see below */
+	int menu_reopened = 0;
 	u32 held_since = 0;
 
 	while (alive(pid)) {
@@ -257,49 +231,48 @@ int cmain(long *sp) {
 				for (long i = 0; n > 0 && i < n / (long)sizeof ev[0]; i++) {
 					if (ev[i].type != EV_KEY)
 						continue;
-					if (shortcut && ev[i].value != 2 &&
-					    (ev[i].code == KEY_RIGHTCTRL || ev[i].code == KEY_ENTER)) {
-						if (ev[i].code == KEY_RIGHTCTRL)
-							select_down = ev[i].value;
-						else
-							start_down = ev[i].value;
-						if (select_down && start_down) {
-							if (!chord) {
-								chord = 1;
-								chord_since = now_ms();
-							}
-						} else {
-							chord = 0;
-							reset_sent = 0; /* once per hold */
-						}
+					/* MENU+START opens minarch's menu (shortcut-nomenu): the
+					 * MENU press was marked as a combo to keep minarch's menu
+					 * shut, and only a new MENU press clears that. So send a
+					 * MENU release and press; letting go of MENU then opens
+					 * the menu as usual. */
+					if (nomenu && ev[i].code == KEY_ENTER && ev[i].value == 1 &&
+					    held_menu && !menu_reopened) {
+						menu_reopened = 1;
+						skip_menu_events = 2;
+						send_key(fd, KEY_ESC, 0);
+						sleep_ms(30);
+						send_key(fd, KEY_ESC, 1);
+					}
+					if (ev[i].code == KEY_ESC && skip_menu_events > 0 && ev[i].value != 2) {
+						skip_menu_events--;
+						continue;
 					}
 					/* Another button with MENU down is a combo (brightness,
 					 * minarch shortcuts), not a hold: cancel. */
 					if (ev[i].code != KEY_ESC) {
-						/* L2/R2/Y are buttons this program presses
+						/* L2/R2 are buttons this program presses
 						 * itself, so they don't count. */
 						if (ev[i].value == 1 && ev[i].code != KEY_TAB &&
-						    ev[i].code != KEY_BACKSPACE && ev[i].code != KEY_LEFTALT)
+						    ev[i].code != KEY_BACKSPACE)
 							held = 0;
 						continue;
 					}
 					if (ev[i].value == 1) {
 						held = 1;
+						held_menu = 1;
 						held_since = now_ms();
 						if (nomenu)
 							tap_menu_blocker(fd);
 					} else if (ev[i].value == 0) {
 						held = 0;
+						held_menu = 0;
+						menu_reopened = 0;
 					}
 				}
 			}
 		} else {
 			sleep_ms(POLL_MS);
-		}
-
-		if (chord && !reset_sent && fd >= 0 && now_ms() - chord_since >= HOLD_MS) {
-			reset_sent = 1;
-			press_reset(fd);
 		}
 
 		if (held && now_ms() - held_since >= HOLD_MS) {
