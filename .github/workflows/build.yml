@@ -1,0 +1,25 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y clang lld zip file
+      - name: Build
+        run: sh build.sh
+      - name: Check p8exit
+        run: |
+          file P8-NATIVE.pak/bin/p8exit | tee /dev/stderr | grep -q "ARM, EABI5.*statically linked"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: P8-NATIVE-miyoomini
+          path: dist/P8-NATIVE-miyoomini.zip
