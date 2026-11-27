@@ -35,11 +35,26 @@ for cfg in "$CFG_DIR"/*.cfg; do
 	} >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 done
 
-# Resume from the state Save & Quit made last time, the same as pressing X on
-# the game in MinUI's list: MinUI keeps the slot it used here. (Multi-disc
-# .m3u games keep theirs under the .m3u's name, so they don't auto-resume.)
-SLOT_FILE="$SHARED_USERDATA_PATH/.minui/$EMU_TAG/$(basename "$ROM").txt"
-[ ! -f "$SLOT_FILE" ] || cp "$SLOT_FILE" /tmp/resume_slot.txt
+# Resume from the state Save & Quit made last time. minarch records the slot
+# it saved to in MinUI's per-game slot file, which is also what makes MinUI
+# offer "X Resume" in its list. Auto-resume makes that redundant, so after
+# each game the file is moved to a folder of our own (MinUI then shows no
+# resume option) and handed back to minarch through /tmp/resume_slot.txt,
+# the same way MinUI does when X is pressed. (Multi-disc .m3u games record
+# it under the .m3u's name, so they don't auto-resume.)
+SLOT_DIR="$SHARED_USERDATA_PATH/.minui/$EMU_TAG"
+SLOT_NAME="$(basename "$ROM").txt"
+SLOT_FILE="$SLOT_DIR/$SLOT_NAME"
+RESUME_FILE="$SLOT_DIR/.menuquit/$SLOT_NAME"
+# MinUI writes 8 there for a normal launch ("load slot 8 if present") and 9
+# when it resumes after powering off mid-game; only replace the former.
+if [ "$(cat /tmp/resume_slot.txt 2>/dev/null)" = 8 ] || [ ! -f /tmp/resume_slot.txt ]; then
+	if [ -f "$SLOT_FILE" ]; then
+		cp "$SLOT_FILE" /tmp/resume_slot.txt
+	elif [ -f "$RESUME_FILE" ]; then
+		cp "$RESUME_FILE" /tmp/resume_slot.txt
+	fi
+fi
 
 cd "$HOME"
 nice -20 minarch.elf "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" > "$LOGS_PATH/$EMU_TAG.txt" 2>&1 &
@@ -57,3 +72,9 @@ MODE=shortcut-nomenu
 	fi
 ) &
 wait "$GAME_PID"
+
+if [ -f "$SLOT_FILE" ]; then
+	mkdir -p "$SLOT_DIR/.menuquit"
+	mv -f "$SLOT_FILE" "$RESUME_FILE"
+	sync
+fi
