@@ -37,8 +37,7 @@ The PICO-8 files aren't included because they're Lexaloffle's to sell.
 | D-pad | arrows |
 | A | O (Z) |
 | B | X |
-| START | pause menu |
-| X | Esc |
+| START, X, Y, SELECT, L, R | nothing |
 | **Hold MENU 1 second** | **quit to MinUI** |
 
 Cart save data lives in `/Saves/P8-NATIVE/.lexaloffle/pico-8/cdata/`.

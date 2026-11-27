@@ -2,7 +2,7 @@
   "customkeys":{
     "A":"Z",
     "B":"X",
-    "X":"ESCAPE",
+    "X":"D",
     "Y":"D",
     "L1":"D",
     "L2":"D",
@@ -12,7 +12,7 @@
     "RightDpad":"RIGHT",
     "UpDpad":"UP",
     "DownDpad":"DOWN",
-    "Start":"RETURN",
+    "Start":"D",
     "Select":"D",
     "Menu":"D"
   },
